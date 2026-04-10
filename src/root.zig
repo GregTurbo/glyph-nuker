@@ -85,7 +85,7 @@ pub const Uf2Block = struct {
         }
 
         const block_start = out_block.targetAddr;
-        const block_end = block_start + out_block.numBlocks;
+        const block_end = block_start + out_block.payloadSize;
 
         //valid because fs should be >476 bytes
         if((block_start > FS_START and block_start < FS_END) or 
