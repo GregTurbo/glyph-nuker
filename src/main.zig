@@ -13,9 +13,11 @@ pub fn main() !void {
     }
 
     const cwd = std.fs.cwd();
-    const uf2_file = try cwd.openFile(args[1], .{.mode = .read_only});
+    const uf2_file = try cwd.openFile(args[1], .{ .mode = .read_only });
     defer uf2_file.close();
-    const uf2_data = try uf2_file.readToEndAlloc(allocator, 2_000_000);
+    const uf2_stat = try uf2_file.stat();
+    const uf2_size = std.math.cast(usize, uf2_stat.size) orelse return error.FileTooLarge;
+    const uf2_data = try uf2_file.readToEndAlloc(allocator, uf2_size);
 
     var block_list: std.array_list.Aligned(glyph_nuker.Uf2Block, null) = .empty;
 
@@ -24,31 +26,31 @@ pub fn main() !void {
     var family_name: u32 = 0;
     var flags: u32 = 0;
 
-    while(try uf2_iter.next()) |block| {
+    while (try uf2_iter.next()) |block| {
         try block_list.append(allocator, block);
-        last_block_number = block.blockNo;
+        last_block_number = @max(last_block_number, block.blockNo);
         family_name = block.fileSize;
         flags = block.flags;
     }
 
     var i: u32 = 0;
-    while(i < num_fs_blocks): (i += 1) {
+    while (i < num_fs_blocks) : (i += 1) {
         const addr = glyph_nuker.FS_START + (i * 256);
         const new_blank = glyph_nuker.Uf2Block.blank(addr, i + last_block_number + 1, flags, family_name);
         try block_list.append(allocator, new_blank);
     }
 
-    const out = try block_list.toOwnedSlice(allocator);
-    const num_blocks: u32 = @intCast(out.len);
+    const num_blocks: u32 = @intCast(block_list.items.len);
     const out_name = try std.mem.concat(allocator, u8, &[_][]const u8{ std.fs.path.stem(args[1]), "_with_config_reset.uf2" });
     const out_file = try cwd.createFile(out_name, .{});
     defer out_file.close();
 
-    var prev_blockno: u32 = 0;
-    for(out) |block| {
-        if(prev_blockno != 0) {
-            if(prev_blockno + 1 != block.blockNo) {
-                std.debug.print("uh oh at block {} - {}\n", .{prev_blockno, block.blockNo});
+    var prev_blockno: ?u32 = null;
+    for (block_list.items) |block| {
+        // Skip first iteration (no previous block to compare)
+        if (prev_blockno) |prev| {
+            if (prev + 1 != block.blockNo) {
+                std.debug.print("uh oh at block {} - {}\n", .{ prev, block.blockNo });
                 return error.BadBlockNumbering;
             }
         }
