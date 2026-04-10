@@ -15,7 +15,9 @@ pub fn main() !void {
     const cwd = std.fs.cwd();
     const uf2_file = try cwd.openFile(args[1], .{ .mode = .read_only });
     defer uf2_file.close();
-    const uf2_data = try uf2_file.readToEndAlloc(allocator, 2_000_000);
+    const uf2_stat = try uf2_file.stat();
+    const uf2_size = std.math.cast(usize, uf2_stat.size) orelse return error.FileTooLarge;
+    const uf2_data = try uf2_file.readToEndAlloc(allocator, uf2_size);
 
     var block_list: std.array_list.Aligned(glyph_nuker.Uf2Block, null) = .empty;
 
@@ -38,7 +40,6 @@ pub fn main() !void {
         try block_list.append(allocator, new_blank);
     }
 
-    //Should be done appending to block_list so we can avoid making the copy and use it directly
     const num_blocks: u32 = @intCast(block_list.items.len);
     const out_name = try std.mem.concat(allocator, u8, &[_][]const u8{ std.fs.path.stem(args[1]), "_with_config_reset.uf2" });
     const out_file = try cwd.createFile(out_name, .{});
