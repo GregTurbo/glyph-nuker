@@ -38,16 +38,18 @@ pub fn main() !void {
         try block_list.append(allocator, new_blank);
     }
 
+    //Should be done appending to block_list so we can avoid making the copy and use it directly
     const num_blocks: u32 = @intCast(block_list.items.len);
     const out_name = try std.mem.concat(allocator, u8, &[_][]const u8{ std.fs.path.stem(args[1]), "_with_config_reset.uf2" });
     const out_file = try cwd.createFile(out_name, .{});
     defer out_file.close();
 
-    var prev_blockno: u32 = 0;
+    var prev_blockno: ?u32 = null;
     for (block_list.items) |block| {
-        if (prev_blockno != 0) {
-            if (prev_blockno + 1 != block.blockNo) {
-                std.debug.print("uh oh at block {} - {}\n", .{ prev_blockno, block.blockNo });
+        // Skip first iteration (no previous block to compare)
+        if (prev_blockno) |prev| {
+            if (prev + 1 != block.blockNo) {
+                std.debug.print("uh oh at block {} - {}\n", .{ prev, block.blockNo });
                 return error.BadBlockNumbering;
             }
         }
